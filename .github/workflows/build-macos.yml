@@ -1,0 +1,64 @@
+name: Build macOS Installer
+run-name: Build macOS installer (${{ inputs.arch }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: 'Mac architecture (arm64: Apple Silicon, amd64: Intel, universal: both)'
+        type: choice
+        required: true
+        default: arm64
+        options:
+          - arm64
+          - amd64
+          - universal
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      ARCH: ${{ inputs.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build ad hoc signed app and disk image
+        run: |
+          case "$ARCH" in arm64|amd64|universal) ;; *) exit 1 ;; esac
+          go tool mygo build -platform "darwin/$ARCH" -sign - -skip-notarize
+
+      - name: Verify and package downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "build/darwin-$ARCH"
+          app='MyGo Music.app'
+          dmg=(mygo-music-*.dmg)
+          codesign --verify --deep --strict "$app"
+          hdiutil verify "${dmg[0]}"
+          mkdir -p ../downloads
+          cp "${dmg[0]}" ../downloads/
+          # Zip the bundle with ditto so the executable keeps its permissions.
+          ditto -c -k --keepParent "$app" "../downloads/MyGo-Music-$ARCH.app.zip"
+          cd ../downloads
+          shasum -a 256 *.dmg *.zip > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+
+      - name: Upload installer and app
+        uses: actions/upload-artifact@v7
+        with:
+          name: MyGo-Music-macOS-${{ inputs.arch }}-${{ github.run_number }}
+          path: build/downloads/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
