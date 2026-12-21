@@ -599,6 +599,7 @@ func (a *app) pluginFrame(p palette, lib *library, enabledFn func() bool, tile, 
 		return 1
 	}
 
+	ctx := ui.Current()
 	card := ui.Column().Key(lib.id).Style(
 		style.Radius(14),
 		style.Background(p.bg),
@@ -608,7 +609,8 @@ func (a *app) pluginFrame(p palette, lib *library, enabledFn func() bool, tile, 
 			if m <= 0.001 {
 				return p.hairline
 			}
-			return p.hairline.Mix(p.accent, m)
+			t := ctx.Theme()
+			return t.Resolve(p.hairline).Mix(t.Resolve(p.accent), m)
 		}),
 		style.Dynamic(func() style.Attr {
 			m := marked.Get()

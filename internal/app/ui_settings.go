@@ -161,7 +161,7 @@ func settingsMatch(query string, texts ...string) bool {
 
 func (a *app) settingsView() {
 	c := ui.Current()
-	c.SetThemes(appThemes())
+	a.watchTheme()
 	p := a.pal
 	c.Root().Style(style.Background(p.bg))
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() {
@@ -191,7 +191,7 @@ func (a *app) settingsView() {
 				}
 				return 14
 			}),
-			style.Gap(2), style.Background(p.sidebar),
+			style.Gap(2), style.Background(func() style.Color { return a.sidebarColor(c, false) }),
 		).DragWindow().Children(func() {
 			a.settingsSearch(p)
 			type navKey struct {
@@ -496,6 +496,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				a.changed()
 			}, T("System"), T("Light"), T("Dark"))
 		})
+		block(themeSearchText(), a.themeSettings)
 		row(T("Now Playing Style"), T("Show the song playing as its cover, or as a record or a cassette turning as it plays"), func() {
 			labels := make([]string, len(playerStyles))
 			for i, ps := range playerStyles {
@@ -607,6 +608,8 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				})
 		})
 	})
+
+	add("lyrics-look", T("Lyrics Background"), iconLyrics, a.lyricsLookSettings)
 
 	add("cache", T("Cache"), iconDatabase, func(row settingsRow, block settingsBlock) {
 		row(T("Song Cache"), Tf("Songs from elsewhere are kept here to play again at once, without the network. %s", a.cacheUsage()), func() {

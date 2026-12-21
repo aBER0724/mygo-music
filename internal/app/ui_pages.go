@@ -321,7 +321,7 @@ func (a *app) coverPlayButton(cardHovered *ui.Signal[bool], play func()) {
 		style.Position(style.Absolute), style.Bottom(10), style.Right(10),
 		style.Width(38), style.Height(38), style.Radius(999),
 		style.Align(style.Center), style.Justify(style.Center),
-		style.Background(a.pal.accent), style.TextColor(style.RGB(255, 255, 255)),
+		style.Background(a.pal.accent), style.TextColor(a.pal.onAccent),
 		style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)}),
 		style.Dynamic(func() style.Attr {
 			bh := btnHovered.Get()

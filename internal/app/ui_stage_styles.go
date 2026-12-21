@@ -415,7 +415,7 @@ func splitParts(words []lyrics.Word, units [][2]int, n int) []tiltPart {
 // the accent, its characters up and down by turns. The whole line is at
 // opacity fade, rising a little as it goes; with sparks, each word throws
 // them as it is sung.
-func tiltLine(idx int, l *lyrics.Line, posFn func() time.Duration, w float32, fadeFn func() float32, accent func() mygostyle.Color, sparks bool) {
+func (a *app) tiltLine(idx int, l *lyrics.Line, posFn func() time.Duration, w float32, fadeFn func() float32, accent func() mygostyle.Color, sparks bool) {
 	size := min(w*0.06875, 90)
 	avail := w * 0.85
 	partStyle := func(p tiltPart) (weight int, spacing float32) {
@@ -453,14 +453,15 @@ func tiltLine(idx int, l *lyrics.Line, posFn func() time.Duration, w float32, fa
 		ui.LivePose(func() mygostyle.Transform { return mygostyle.Transform{Y: -12 * (1 - fadeFn())} }),
 	).PassThrough(true).Children(func() {
 		for pi, part := range parts {
-			tiltPartView(pi, l.Words[part.from:part.to], part, posFn, size, accent, sparks, pi == len(parts)-1)
+			a.tiltPartView(pi, l.Words[part.from:part.to], part, posFn, size, accent, sparks, pi == len(parts)-1)
 		}
 	})
 }
 
 // tiltPartView shows a part of a line on 倾诉, its words, as they are at
 // pos, last when the part ends the line.
-func tiltPartView(key any, words []lyrics.Word, part tiltPart, posFn func() time.Duration, size float32, accent func() mygostyle.Color, sparks, last bool) {
+func (a *app) tiltPartView(key any, words []lyrics.Word, part tiltPart, posFn func() time.Duration, size float32, accent func() mygostyle.Color, sparks, last bool) {
+	c := ui.Current()
 	ease := func(t float32) float32 { t = clamp01(t); return 1 - (1-t)*(1-t) }
 	weight, spacing, gap, pulse := 400, float32(0.08), float32(0.25), float32(0.15)
 	stagger := float32(0.04)
@@ -509,7 +510,7 @@ func tiltPartView(key any, words []lyrics.Word, part tiltPart, posFn func() time
 				shownFn := func() float32 {
 					return ease((sinceFn() - float32(charK)*stagger) / 0.5)
 				}
-				colorAttr := mygostyle.TextColor(white)
+				colorAttr := mygostyle.TextColor(func() mygostyle.Color { return a.lyricInk(c, true) })
 				if part.lean {
 					colorAttr = mygostyle.TextColor(accent)
 				}

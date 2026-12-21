@@ -193,10 +193,14 @@ func (a *app) likeCurrent() {
 	}
 }
 
-// likeButton is a heart that likes tr: filled in red once liked. Liking
+// likeButton is a heart that likes tr: filled in the accent once liked. Liking
 // pops it in on a spring while a ring swells around it and confetti flies
 // out; unliking lets it give a little. A source that has no likes shows none.
 func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Element {
+	return a.likeButtonWithAccent(tr, size, color, func() s.Color { return a.pal.accent })
+}
+
+func (a *app) likeButtonWithAccent(tr *music.Track, size float32, color s.Color, accent func() s.Color) ui.Element {
 	c := ui.Current()
 	lib := a.trackLib(tr)
 	canLike := ui.NewMemo(func() bool {
@@ -216,7 +220,7 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 	wrap := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
 	pop := ui.NewAnimated(1, ui.Animation{Spring: ui.SpringOptions{Duration: 550 * time.Millisecond, Bounce: 0.55}})
 	var burst time.Time
-	accent := a.pal.accent
+	var burstAccent s.Color
 	wrap.Children(func() {
 		ui.Show(canLike.Get, func() {
 			b := iconButtonDyn(
@@ -229,7 +233,7 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 				size,
 				func() s.Color {
 					if isLiked.Get() {
-						return accent
+						return accent()
 					}
 					return color
 				},
@@ -251,6 +255,7 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 					pop.Jump(0.2)
 					pop.Set(1)
 					burst = c.Now()
+					burstAccent = accent()
 					wrap.Repaint()
 				}
 				a.toggleLike(tr)
@@ -258,14 +263,14 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 		})
 	})
 	wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if !burst.IsZero() && drawBurst(p, r, size, p.Now().Sub(burst), p.Theme().Resolve(accent)) {
+		if !burst.IsZero() && drawBurst(p, r, size, p.Now().Sub(burst), p.Theme().Resolve(burstAccent)) {
 			p.AnimationFrame()
 		}
 	})
 	return wrap
 }
 
-// burstColors are the confetti's colors, around the heart's red.
+// burstColors are the confetti's colors around the heart.
 var burstColors = []s.Color{
 	s.Hex("#ff4d6d"), s.Hex("#ff9f1c"), s.Hex("#ffd166"),
 	s.Hex("#c77dff"), s.Hex("#4cc9f0"), s.Hex("#ff70a6"),

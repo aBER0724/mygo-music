@@ -158,6 +158,7 @@ func (a *app) wallPane(artFn func() *artwork, accent func() s.Color, pointerIn *
 // as Now Playing's does, its name, and the line of its lyrics sung, with
 // the next.
 func (a *app) wallSong(artFn func() *artwork, top float32, hFn func() float32) {
+	c := ui.Current()
 	pl := a.pl
 	ui.Row().Key("wall-song").Style(
 		s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(0),
@@ -232,7 +233,7 @@ func (a *app) wallSong(artFn func() *artwork, top float32, hFn func() float32) {
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(tr.Name).Style(s.FontSize(26), s.FontWeight(800), s.LetterSpacing(-0.4), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
-					a.likeButton(tr, 20, white.Alpha(0.7))
+					a.likeButtonWithAccent(tr, 20, white.Alpha(0.7), a.darkAccent())
 					a.songMenu(tr, 20, white.Alpha(0.7)).Style(s.Margin(0, -8, 0, 0))
 				})
 				a.artistLinks(tr, white.Alpha(0.6), white, true).Style(s.FontSize(14), s.SingleLine(true))
@@ -250,7 +251,7 @@ func (a *app) wallSong(artFn func() *artwork, top float32, hFn func() float32) {
 							return lines[i].Text
 						}
 						return ""
-					}).Lang(lang).Style(s.FontSize(17), s.FontWeight(700), s.TextColor(white.Alpha(0.85)), s.MaxLines(2), s.Margin(14, 0, 0, 0))
+					}).Lang(lang).Style(s.FontSize(17), s.FontWeight(700), s.TextColor(func() s.Color { return a.lyricInk(c, true).Alpha(0.85) }), s.MaxLines(2), s.Margin(14, 0, 0, 0))
 					ui.Show(func() bool {
 						lines := linesFn()
 						return cur.Get()+1 < len(lines)
@@ -261,7 +262,7 @@ func (a *app) wallSong(artFn func() *artwork, top float32, hFn func() float32) {
 								return lines[i].Text
 							}
 							return ""
-						}).Lang(lang).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(white.Alpha(0.38)), s.SingleLine(true))
+						}).Lang(lang).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(func() s.Color { return a.pendingLyricInk(c, 0.38) }), s.SingleLine(true))
 					})
 				})
 			})

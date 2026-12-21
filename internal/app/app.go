@@ -288,6 +288,9 @@ type app struct {
 
 	settings    settings
 	settingsRev *ui.Signal[int]
+	themeRev    *ui.Signal[int] // live color edits don't rebuild playback views
+	lookRev     *ui.Signal[int]
+	wallpaper   lyricWallpaper
 	updaterRev  *ui.Signal[int]
 	localRev    *ui.Signal[int]
 	settingsWin *mygo.Window
@@ -344,6 +347,8 @@ func newApp() *app {
 		underTop:         ui.NewSignal(false),
 		underBottom:      ui.NewSignal(false),
 		settingsRev:      ui.NewSignal(0),
+		themeRev:         ui.NewSignal(0),
+		lookRev:          ui.NewSignal(0),
 		updaterRev:       ui.NewSignal(0),
 		localRev:         ui.NewSignal(0),
 		cacheUsed:        ui.NewSignal(int64(-1)),

@@ -123,7 +123,7 @@ func (a *app) nowPlayingLayer(npOpen *ui.Memo[bool]) {
 			a.queueAt, a.wallState.track = -1, ""
 			a.backdropCache.canvas = nil
 			a.backdropCache.before = nil
-			a.backdropCache.art = nil
+			a.backdropCache.spec = backdropSpec{}
 		}
 	})
 
@@ -458,7 +458,14 @@ func (a *app) nowPlayingView() {
 		}
 		return style.RGB(120, 120, 130)
 	})
-	accentFn := func() style.Color { return tintMemo.Get().Mix(white, 0.45) }
+	controlInk := ui.NewMemo(func() style.Color { return a.controlInk(c) })
+	accentFn := func() style.Color {
+		a.lookRev.Get()
+		if a.settings.LyricsLook.modeIndex() != 0 {
+			return c.Theme().Resolve(style.Palette.Accent).Mix(controlInk.Get(), 0.25)
+		}
+		return tintMemo.Get().Mix(white, 0.45)
+	}
 
 	pointerIn := ui.NewSignal(false)
 	root := ui.Box().Key("now-playing").Style(
@@ -471,7 +478,7 @@ func (a *app) nowPlayingView() {
 			}
 			return bg
 		}),
-		style.TextColor(white),
+		style.TextColor(controlInk.Get),
 	).OnHover(func(in bool) { pointerIn.Set(in) })
 
 	root.Children(func() {
@@ -504,12 +511,14 @@ func (a *app) nowPlayingView() {
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
 		ui.Column().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Children(func() {
-			a.nowPlayingBody(artMemo.Get, tintMemo.Get, accentFn, pointerIn)
+			ui.DynamicOn(controlInk.Get, func(ink style.Color) {
+				a.nowPlayingBody(artMemo.Get, tintMemo.Get, accentFn, pointerIn, ink)
+			})
 		})
 	})
 }
 
-func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() style.Color, pointerIn *ui.Signal[bool]) {
+func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() style.Color, pointerIn *ui.Signal[bool], ink style.Color) {
 	c := ui.Current()
 	size := c.Size()
 	wFn := func() float32 { return size.Get().Width }
@@ -519,7 +528,7 @@ func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() styl
 	// showing only while the pointer is in the window, as the pane tabs do.
 	a.npRise(ui.Row().Style(style.Height(topBar()), style.Justify(style.Center), style.Align(style.Center)).DragWindow(), 0).Children(func() {
 		reveal(ui.Box().Key("close-reveal"), pointerIn).Children(func() {
-			iconButton(iconDown, 22, white.Alpha(0.7), T("Close")).Key("np-close").OnClick(func() {
+			iconButton(iconDown, 22, ink.Alpha(0.7), T("Close")).Key("np-close").OnClick(func() {
 				a.nowPlaying.Set(false)
 			})
 		})
@@ -558,8 +567,11 @@ func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() styl
 				if tr == nil {
 					return
 				}
-				a.stage(tr, accentFn)
-				a.stageBar(tr, artFn, accentFn)
+				a.stage(tr, func() style.Color {
+					a.lookRev.Get()
+					return picked(a.settings.LyricsLook.Highlight, accentFn())
+				})
+				a.stageBar(tr, artFn, accentFn, ink)
 			})
 		case 2:
 			// The wall takes the whole view too, under the song playing.
@@ -616,21 +628,21 @@ func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() styl
 									a.radioChip(a.ps.radio.Get)
 								})
 								ui.Text(tr.Name).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3), style.SingleLine(true))
-								a.artistLinks(tr, white.Alpha(0.6), white, true).Style(style.FontSize(15), style.SingleLine(true))
+								a.artistLinks(tr, ink.Alpha(0.6), ink, true).Style(style.FontSize(15), style.SingleLine(true))
 							})
-							a.likeButton(tr, 22, white.Alpha(0.7)).Key("np-like")
-							a.songMenu(tr, 22, white.Alpha(0.7)).Key("np-menu").Style(style.Margin(0, -8, 0, 0))
+							a.likeButtonWithAccent(tr, 22, ink.Alpha(0.7), a.darkAccent()).Key("np-like")
+							a.songMenu(tr, 22, ink.Alpha(0.7)).Key("np-menu").Style(style.Margin(0, -8, 0, 0))
 						})
 					})
 
-					a.npRise(a.scrubber(&a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, func() style.Color {
+					a.npRise(a.scrubber(&a.npScrub, ink.Alpha(0.18), ink.Alpha(0.9), 16, func() style.Color {
 						return accentFn().Mix(white, 0.35)
 					}), 2)
 
 					// As tall with the quality's badge as without it: the badge goes
 					// while the next song loads, and the column would move with it.
 					a.npRise(ui.Row().Style(style.Height(16), style.Align(style.Center)), 2).Children(func() {
-						ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+						ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(ink.Alpha(0.5)))
 						ui.Spacer()
 						ui.Show(func() bool { return isLossless(a.ps.stream.Get()) }, func() {
 							qualityBadge()
@@ -641,13 +653,13 @@ func (a *app) nowPlayingBody(artFn func() *artwork, tintFn, accentFn func() styl
 								return T("Buffering…")
 							}
 							return "-" + clock(a.ps.dur.Get()-a.ps.pos.Get())
-						}).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+						}).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(ink.Alpha(0.5)))
 					})
 					a.npRise(ui.Box().Style(style.Margin(14, 0, 18, 0)), 3).Children(func() {
-						a.transportDyn(white, white.Alpha(0.45), accentFn, 28)
+						a.transportDyn(ink, ink.Alpha(0.45), accentFn, 28)
 					})
 					a.npRise(ui.Row().Style(style.Justify(style.Center)), 4).Children(func() {
-						a.volumeSlider(white.Alpha(0.7), white.Alpha(0.18), 180)
+						a.volumeSlider(ink.Alpha(0.7), ink.Alpha(0.18), 180)
 					})
 					ui.Box().Key("under-controls").Style(style.Grow(1), style.Basis(0))
 				})
@@ -869,9 +881,9 @@ func qualityBadge() {
 
 // stageBar is the slim bar along the foot of the stage: what plays, where
 // it is, and the controls.
-func (a *app) stageBar(tr *music.Track, artFn func() *artwork, accentFn func() style.Color) {
+func (a *app) stageBar(tr *music.Track, artFn func() *artwork, accentFn func() style.Color, ink style.Color) {
 	ui.Column().Style(style.Padding(0, 48, 28, 48), style.Gap(10)).Children(func() {
-		a.npRise(a.scrubber(&a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, func() style.Color {
+		a.npRise(a.scrubber(&a.npScrub, ink.Alpha(0.18), ink.Alpha(0.9), 14, func() style.Color {
 			return accentFn().Mix(white, 0.35)
 		}), 2)
 		ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
@@ -891,39 +903,41 @@ func (a *app) stageBar(tr *music.Track, artFn func() *artwork, accentFn func() s
 				a.npRise(ui.Row().Style(style.Shrink(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center)), 3).Children(func() {
 					ui.Column().Style(style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 						ui.Text(tr.Name).Style(style.FontSize(14), style.FontWeight(700), style.SingleLine(true))
-						a.artistLinks(tr, white.Alpha(0.55), white).Style(style.FontSize(12), style.SingleLine(true))
+						a.artistLinks(tr, ink.Alpha(0.55), ink).Style(style.FontSize(12), style.SingleLine(true))
 					})
-					a.likeButton(tr, 17, white.Alpha(0.6)).Key("stage-like")
-					a.songMenu(tr, 17, white.Alpha(0.6)).Key("stage-menu").Style(style.Margin(0, 0, 0, -10))
+					a.likeButtonWithAccent(tr, 17, ink.Alpha(0.6), a.darkAccent()).Key("stage-like")
+					a.songMenu(tr, 17, ink.Alpha(0.6)).Key("stage-menu").Style(style.Margin(0, 0, 0, -10))
 				})
 			})
-			a.npRise(ui.Row(), 3).Children(func() { a.transport(white, white.Alpha(0.45), white, 22) })
+			a.npRise(ui.Row(), 3).Children(func() { a.transport(ink, ink.Alpha(0.45), ink, 22) })
 			a.npRise(ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End)), 4).Children(func() {
 				ui.Text(func() string {
 					return clock(a.ps.pos.Get()) + " / " + clock(a.ps.dur.Get())
-				}).Style(style.FontSize(11.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+				}).Style(style.FontSize(11.5), style.FontFeatures("tnum"), style.TextColor(ink.Alpha(0.5)))
 			})
 		})
 	})
 }
 
 func (a *app) paneTab(i int, label string) {
+	c := ui.Current()
+	ink := ui.NewMemo(func() style.Color { return a.controlInk(c) })
 	hovered := ui.NewSignal(false)
 	active := ui.NewMemo(func() bool { return a.npPane.Get() == i })
 	bg := ui.AnimateColorTo(func() style.Color {
 		if active.Get() {
-			return white.Alpha(0.14)
+			return ink.Get().Alpha(0.14)
 		}
 		if hovered.Get() {
-			return white.Alpha(0.06)
+			return ink.Get().Alpha(0.06)
 		}
 		return style.Transparent
 	}, ui.Animation{Duration: 120 * time.Millisecond})
 	fg := func() style.Color {
 		if active.Get() {
-			return white
+			return ink.Get()
 		}
-		return white.Alpha(0.55)
+		return ink.Get().Alpha(0.55)
 	}
 	b := ui.ButtonBase().Key(i).Style(
 		style.Padding(6, 14), style.Radius(999),
@@ -1061,7 +1075,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 			style.PaddingBottom(func() float32 { return size.Get().Height * 0.5 }),
 			style.Invisible(func() bool { return q.dim.Get() > 0.98 }),
 		).TrackScroll(a.lyricScroll)
-		a.timedLines(scroll, onlyLines, cur.Get, linesStyle{size: 30, weight: 800, lineHeight: 1.25}, q.quiet.Get, nil)
+		a.timedLines(scroll, onlyLines, cur.Get, linesStyle{size: 30, weight: 800, lineHeight: 1.25, song: true}, q.quiet.Get, nil)
 	})
 	a.quietCard(q, func() style.Length { return style.Length(size.Get().Height * 0.18) })
 }
@@ -1069,6 +1083,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 // linesStyle is how timedLines sets its lines: the size, weight and
 // leading of their type.
 type linesStyle struct {
+	song       bool
 	size       float32
 	weight     int
 	lineHeight float32
@@ -1082,6 +1097,20 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 	c := ui.Current()
 	pl := a.pl
 	lineEls := map[int]ui.Element{}
+	ink := func(active bool) style.Color {
+		if st.song {
+			return a.lyricInk(c, active)
+		}
+		return white
+	}
+	lit := ui.NewMemo(func() style.Color { return ink(true) })
+	dim := ui.NewMemo(func() style.Color { return ink(false) })
+	waiting := ui.NewMemo(func() style.Color {
+		if st.song {
+			return a.pendingLyricInk(c, 0.38)
+		}
+		return white.Alpha(0.38)
+	})
 
 	indices := ui.NewMemoFunc(func() []int {
 		n := len(linesFn())
@@ -1160,6 +1189,12 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				lang := lyrics.Lang(lines)
 				hovered := ui.NewSignal(false)
 				on := ui.NewMemo(func() bool { return curFn() == i })
+				lineInk := func() style.Color {
+					if on.Get() {
+						return lit.Get()
+					}
+					return dim.Get()
+				}
 
 				scale := ui.AnimateTo(func() float32 {
 					if on.Get() {
@@ -1170,10 +1205,16 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 
 				alpha := ui.AnimateTo(func() float32 {
 					al := float32(0.28)
+					if st.song {
+						a.lookRev.Get()
+						if a.settings.LyricsLook.Inactive != "" {
+							al = 1
+						}
+					}
 					if on.Get() {
 						al = 1
 					} else if hovered.Get() {
-						al = 0.55
+						al = max(al, 0.55)
 					}
 					if quietFn != nil && quietFn() {
 						// Nearly gone under a hot comment.
@@ -1240,18 +1281,18 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 											return int(lit*20 + 0.5)
 										})
 										ui.Text(w.Text).Key(wi).Style(style.TextColor(func() style.Color {
-											return white.Alpha(0.38 + 0.62*float32(step.Get())/20)
+											return waiting.Get().Mix(lit.Get(), float32(step.Get())/20)
 										}))
 									}
 								}).Key("words").Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4))
 							}, func() {
-								ui.Text(l.Text).Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4), style.TextColor(white))
+								ui.Text(l.Text).Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4), style.TextColor(lineInk))
 							})
 						} else {
-							ui.Text(l.Text).Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4), style.TextColor(white))
+							ui.Text(l.Text).Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4), style.TextColor(lineInk))
 						}
 						if l.Translation != "" {
-							ui.Text(l.Translation).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(white.Alpha(0.7)))
+							ui.Text(l.Translation).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(func() style.Color { return lineInk().Alpha(0.7) }))
 						}
 					})
 				})

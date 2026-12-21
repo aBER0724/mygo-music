@@ -310,7 +310,7 @@ func (a *app) stage(tr *music.Track, accent func() style.Color) {
 								return lines[cur].Translation
 							}
 							return ""
-						}).Key("translation").Lang(c.Locale()).Style(style.FontSize(18), style.FontWeight(600), style.TextColor(white.Alpha(0.72)), style.TextAlign(style.Center))
+						}).Key("translation").Lang(c.Locale()).Style(style.FontSize(18), style.FontWeight(600), style.TextColor(func() style.Color { return a.lyricInk(c, true).Alpha(0.72) }), style.TextAlign(style.Center))
 					})
 					ui.Show(func() bool {
 						return curMemo.Get()+1 < len(lines)
@@ -321,7 +321,7 @@ func (a *app) stage(tr *music.Track, accent func() style.Color) {
 								return lines[cur+1].Text
 							}
 							return ""
-						}).Key("next").Style(style.FontSize(14), style.TextColor(white.Alpha(0.32)), style.TextAlign(style.Center), style.SingleLine(true))
+						}).Key("next").Style(style.FontSize(14), style.TextColor(func() style.Color { return a.pendingLyricInk(c, 0.32) }), style.TextAlign(style.Center), style.SingleLine(true))
 					})
 				})
 			})
@@ -370,7 +370,7 @@ func (a *app) stageLine(idx int, l *lyrics.Line, posFn func() time.Duration, f, 
 		a.partitaLine(idx, l, posFn, f, h, fadeFn, accent)
 		return
 	case "tilt":
-		tiltLine(idx, l, posFn, w, fadeFn, accent, a.settings.StageSparks)
+		a.tiltLine(idx, l, posFn, w, fadeFn, accent, a.settings.StageSparks)
 		return
 	}
 	seed := float64(l.At / time.Millisecond)
@@ -393,7 +393,7 @@ func (a *app) stageLine(idx int, l *lyrics.Line, posFn func() time.Duration, f, 
 
 type wordVisual struct {
 	x, y, scale, rotate, opacity, blur, glow float32
-	color                                    style.Color
+	progress                                 float32
 }
 
 func evalStageWord(word lyrics.Word, s wordShape, pos time.Duration) wordVisual {
@@ -408,7 +408,7 @@ func evalStageWord(word lyrics.Word, s wordShape, pos time.Duration) wordVisual 
 	x := s.x + float32(math.Sin(float64(s.y)))*100
 	y := s.y + float32(math.Cos(float64(s.x)))*50
 	scale, rotate, opacity, blur := float32(0.5), s.rotate+20, float32(0), float32(10)
-	color := white.Alpha(0.5)
+	progress := float32(0)
 	glow := float32(0)
 	if since > 0 {
 		// Sung: springing to its place, larger, sharp, filling with light.
@@ -417,7 +417,7 @@ func evalStageWord(word lyrics.Word, s wordShape, pos time.Duration) wordVisual 
 		scale, rotate = lerp(0.5, s.scale*1.4, e), lerp(s.rotate+20, s.rotate, e)
 		opacity = clamp01(since / 0.1)
 		blur = 10 * (1 - clamp01(since/0.2))
-		color = white.Alpha(lerp(0.5, 1, clamp01(since/singing)))
+		progress = clamp01(since / singing)
 		glow = clamp01(since / max(0.08, 0.3*singing))
 	}
 	if after > 0 {
@@ -426,15 +426,18 @@ func evalStageWord(word lyrics.Word, s wordShape, pos time.Duration) wordVisual 
 		scale = lerp(s.scale*1.4, s.scale, q)
 		opacity = lerp(1, 0.82, q)
 		rotate = s.rotate + s.drift*clamp01(after/5)
-		color = white.Alpha(lerp(1, 0.5, easeOutCubic(after/0.8)))
+		progress = 1 - easeOutCubic(after/0.8)
 		glow = 1 - clamp01(after/0.9)
 	}
-	return wordVisual{x, y, scale, rotate, opacity, blur, glow, color}
+	return wordVisual{x, y, scale, rotate, opacity, blur, glow, progress}
 }
 
 // stageWord shows a word as it is at pos: waiting to be sung, being sung,
 // or sung.
 func (a *app) stageWord(key any, word lyrics.Word, s wordShape, posFn func() time.Duration, f float32, accent func() style.Color) {
+	c := ui.Current()
+	pending := ui.NewMemo(func() style.Color { return a.pendingLyricInk(c, 0.5) })
+	lit := ui.NewMemo(func() style.Color { return a.lyricInk(c, true) })
 	vis := ui.NewMemo(func() wordVisual {
 		return evalStageWord(word, s, posFn())
 	})
@@ -449,7 +452,9 @@ func (a *app) stageWord(key any, word lyrics.Word, s wordShape, posFn func() tim
 	box.Children(func() {
 		ui.Text(word.Text).Key("body").Style(
 			style.FontSize(f), style.FontWeight(800), style.NoWrap(true),
-			style.TextColor(func() style.Color { return vis.Get().color }),
+			style.TextColor(func() style.Color {
+				return pending.Get().Mix(lit.Get(), vis.Get().progress)
+			}),
 			style.Blur(func() float32 {
 				b := vis.Get().blur
 				if b > 0.3 {

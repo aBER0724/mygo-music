@@ -15,8 +15,8 @@ const sidebarWidth = 232
 
 func (a *app) view() {
 	c := ui.Current()
-	c.SetThemes(appThemes())
-	a.pal = appPalette
+	a.watchTheme()
+	a.watchWallpaper()
 	p := a.pal
 
 	a.shortcuts()
@@ -99,12 +99,7 @@ func (a *app) view() {
 			ui.Show(func() bool { return !npCovered.Get() }, func() {
 				side := ui.Column().Style(
 					s.Width(sidebarWidth),
-					s.Dynamic(func() s.Attr {
-						if !vib.Get() {
-							return s.Background(p.sidebar)
-						}
-						return s.Attr{}
-					}),
+					s.Background(func() s.Color { return a.sidebarColor(c, vib.Get()) }),
 				)
 				side.Children(func() { a.sidebar() })
 				// Keyed, so that a popover of the sidebar opening or closing

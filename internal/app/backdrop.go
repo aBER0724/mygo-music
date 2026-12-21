@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -113,9 +114,7 @@ type backdropCache struct {
 	canvas *ui.Canvas
 	before *ui.Canvas // the song before's, fading out over it
 	fadeAt time.Time  // when it began to
-	art    *artwork
-	tint   style.Color
-	fog    bool
+	spec   backdropSpec
 	at     time.Time // when it was painted
 	drift  float64   // the clouds' time, in seconds, which stops on pause
 	speed  float64   // how fast drift goes: 1 playing, 0 paused
@@ -127,22 +126,33 @@ type backdropCache struct {
 func (a *app) backdrop(artFn func() *artwork, tintFn func() style.Color) {
 	pl := a.pl
 	box := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true)
-	ui.Effect(func() {
-		artFn()
-		tintFn()
+	c := ui.Current()
+	spec := ui.NewMemo(func() backdropSpec {
+		a.lookRev.Get()
 		a.settingsRev.Get()
+		if a.settings.LyricsLook.modeIndex() == 0 {
+			return a.backdropSpec(c.Theme(), artFn(), tintFn())
+		}
+		return a.backdropSpec(c.Theme(), nil, style.Color{})
+	})
+	ui.Effect(func() {
+		spec.Get()
 		a.ps.playing.Get()
 		box.Repaint()
 	})
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		art := ui.Untrack(artFn)
-		tint := ui.Untrack(tintFn)
-		fog, still := a.settings.Fog, p.ReduceMotion()
+		s := spec.Peek()
+		fog, still := s.fog, p.ReduceMotion()
 		// The CPU, drawing the fog for want of a GPU, paints far fewer
 		// pixels, and those once a song: the fog stays still.
 		gpu := p.Accelerated()
 		div := float32(8)
-		if fog && gpu {
+		if s.image != nil {
+			div = max(1, max(r.W, r.H)/2560)
+			if s.blur > 4 {
+				div = max(div, 2)
+			}
+		} else if fog && gpu {
 			div = 3
 		}
 		cw, ch := int(r.W/div)+1, int(r.H/div)+1
@@ -153,27 +163,25 @@ func (a *app) backdrop(artFn func() *artwork, tintFn func() style.Color) {
 			}
 		}
 		now := p.Now()
-		if bd.canvas != nil && (bd.art != art || bd.tint != tint) {
+		if bd.canvas != nil && bd.spec.mode == "" && s.mode == "" && (bd.spec.art != s.art || bd.spec.tint != s.tint) {
 			// Another song: the last one's stays as it was, fading out.
 			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
+		} else if bd.spec != s {
+			bd.before = nil
 		}
 		moving := fog && gpu && !still
 		lv, live := pl.Levels()
 		moved := bd.step(now, pl.Playing() && moving, lv, live && moving)
 		due := now.Sub(bd.at) >= backdropFrame-2*time.Millisecond
-		if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || moved && due {
+		if bd.canvas == nil || bd.spec != s || moved && due {
 			if bd.canvas == nil {
 				bd.canvas = ui.NewCanvas(cw, ch)
 			}
-			bd.art, bd.tint, bd.fog, bd.at = art, tint, fog, now
+			bd.spec, bd.at = s, now
 			bass := bd.level.group(0, 6)
 			bd.canvas.Draw(p, func(cp *ui.Painter) {
 				box := ui.Rect{W: float32(cw), H: float32(ch)}
-				if fog {
-					drawFog(cp, box, tint, float32(bd.drift), bass)
-				} else {
-					drawBackdrop(cp, box, art, tint)
-				}
+				s.paint(cp, box, div, float32(bd.drift), bass)
 			})
 		}
 		p.Image(bd.canvas.Bitmap(), r, ui.FillBox)
@@ -213,6 +221,40 @@ func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]floa
 	bd.drift += bd.speed * dt
 	bd.level.step(now, lv, live)
 	return bd.speed > 0 || bd.level.group(0, 6) > 0.004
+}
+
+// Paint the effects into the cached image too, so the fades at the edges
+// of the cover wall always match the background under them.
+func (s backdropSpec) paint(p *ui.Painter, r ui.Rect, div, drift, bass float32) {
+	black := style.RGB(0, 0, 0)
+	switch {
+	case s.fog:
+		drawFog(p, r, s.tint, drift, bass)
+	case s.mode == "":
+		drawBackdrop(p, r, s.art, s.tint)
+	default:
+		p.Fill(r, style.Hex("#0b0b0d"), 0)
+		if s.top == s.foot {
+			p.Fill(r, s.top, 0)
+		} else {
+			p.FillGradient(r, ui.LinearGradient{From: s.top, To: s.foot, Angle: 180, Oklab: true}, 0)
+		}
+		if s.image != nil {
+			w, h := s.image.Size()
+			p.Image(s.image, coverRect(r, float32(w), float32(h)), ui.FillBox)
+		}
+	}
+	if s.blur > 0 && !p.Preferences().ReduceTransparency {
+		glass.Blur{Radius: float32(s.blur) / div}.PaintMaterial(p, r, [4]float32{})
+	}
+	if s.brightness > 100 {
+		p.Fill(r, white.Alpha(float32(s.brightness-100)/100), 0)
+	} else if s.brightness < 100 {
+		p.Fill(r, black.Alpha(float32(100-s.brightness)/100), 0)
+	}
+	if s.overlay > 0 {
+		p.Fill(r, black.Alpha(float32(s.overlay)/100), 0)
+	}
 }
 
 // drawBackdrop paints the still backdrop in r.

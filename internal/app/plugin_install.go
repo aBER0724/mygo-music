@@ -611,7 +611,7 @@ func (a *app) installDialog(p palette) {
 
 		buttons := func(action func() string, disabled func() bool, label func() string, do func()) {
 			ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
-				pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
+				pillButton(nil, T("Cancel"), p.subtle, p.text).Key("cancel").OnClick(func() {
 					in.open.Set(false)
 				})
 				if action == nil {

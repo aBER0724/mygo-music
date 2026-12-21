@@ -332,7 +332,7 @@ func (a *app) radioCard(lib *library) {
 						}
 					})
 					ui.Row().Style(s.Gap(14), s.Align(s.Center), s.Margin(20, 0, 0, -8)).Children(func() {
-						a.likeButton(tr, 20, white.Alpha(0.8)).Key("radio-like")
+						a.likeButtonWithAccent(tr, 20, white.Alpha(0.8), a.darkAccent()).Key("radio-like")
 						play := ui.ButtonBase().Key("play").Style(
 							s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center),
 							s.Radius(999), s.Background(white), s.TextColor(s.Hex("#1d1d1f")),

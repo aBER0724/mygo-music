@@ -45,7 +45,10 @@ type settings struct {
 	// may ignore it.
 	Quality string `json:"quality"`
 	// Appearance is light, dark, or system to follow the system.
-	Appearance string `json:"appearance"`
+	Appearance string      `json:"appearance"`
+	Colors     themeColors `json:"colors,omitzero"`
+	// Keep each theme's adjustments when switching to another one.
+	SavedColors map[string]themeColors `json:"savedColors,omitempty"`
 	// GrowFromCover opens Now Playing out of the player bar's cover, and
 	// closes it back into it: an experiment the listener turns on. Off, it
 	// slides up from the bottom of the window.
@@ -77,7 +80,8 @@ type settings struct {
 	// Fog fills Now Playing's backdrop with fog of the cover's color,
 	// rising and swelling with the bass: an experiment the listener turns
 	// on.
-	Fog bool `json:"fog"`
+	Fog        bool       `json:"fog"`
+	LyricsLook lyricsLook `json:"lyricsLook"`
 	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
 	// it is always in the notification area.
 	AppIcon string `json:"appIcon"`
@@ -93,8 +97,61 @@ type settings struct {
 	path string // where they were loaded from, and are saved to
 }
 
+// themeColors keeps the colors as picked, before adjusting them for each
+// appearance. An empty hex value leaves that part of the theme alone.
+type themeColors struct {
+	Preset  string         `json:"preset,omitempty"`
+	Variant string         `json:"variant,omitempty"`
+	Light   colorOverrides `json:"light,omitzero"`
+	Dark    colorOverrides `json:"dark,omitzero"`
+}
+
+type colorOverrides struct {
+	Accent         string `json:"accent,omitempty"`
+	Tint           string `json:"tint,omitempty"`
+	Background     string `json:"background,omitempty"`
+	Sidebar        string `json:"sidebar,omitempty"`
+	Surface        string `json:"surface,omitempty"`
+	Text           string `json:"text,omitempty"`
+	Muted          string `json:"muted,omitempty"`
+	Border         string `json:"border,omitempty"`
+	AccentText     string `json:"accentText,omitempty"`
+	AccentHover    string `json:"accentHover,omitempty"`
+	AccentPressed  string `json:"accentPressed,omitempty"`
+	SurfaceHover   string `json:"surfaceHover,omitempty"`
+	SurfacePressed string `json:"surfacePressed,omitempty"`
+	Selection      string `json:"selection,omitempty"`
+	Focus          string `json:"focus,omitempty"`
+}
+
+func (colors *themeColors) overrides(dark bool) *colorOverrides {
+	if dark {
+		return &colors.Dark
+	}
+	return &colors.Light
+}
+
+// Earlier settings shared one accent and tint across both appearances.
+func (colors *themeColors) UnmarshalJSON(data []byte) error {
+	type plain themeColors
+	var saved struct {
+		plain
+		Accent string `json:"accent"`
+		Tint   string `json:"tint"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	*colors = themeColors(saved.plain)
+	if saved.Accent != "" || saved.Tint != "" {
+		colors.Light = colorOverrides{Accent: saved.Accent, Tint: saved.Tint}
+		colors.Dark = colors.Light
+	}
+	return nil
+}
+
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Agents: true}
+	return settings{LyricsLook: defaultLyricsLook(), Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, Agents: true}
 }
 
 func settingsPath() (string, error) {

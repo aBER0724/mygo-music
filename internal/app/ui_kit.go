@@ -58,33 +58,22 @@ var darkPalette = palette{
 	subtle:    style.RGBA(255, 255, 255, 0.06).Over(style.Hex("#141416")),
 }
 
-// appPalette resolves to lightPalette or darkPalette at paint time, so styles
-// follow theme changes without bindings.
+// The colors the listener can change resolve through the window's theme;
+// the others need only follow the light or dark appearance.
 var appPalette = palette{
-	bg:        style.LightDark(lightPalette.bg, darkPalette.bg),
+	bg:        style.Palette.Background,
 	sidebar:   style.LightDark(lightPalette.sidebar, darkPalette.sidebar),
-	text:      style.LightDark(lightPalette.text, darkPalette.text),
-	muted:     style.LightDark(lightPalette.muted, darkPalette.muted),
-	faint:     style.LightDark(lightPalette.faint, darkPalette.faint),
-	hairline:  style.LightDark(lightPalette.hairline, darkPalette.hairline),
-	hover:     style.LightDark(lightPalette.hover, darkPalette.hover),
-	press:     style.LightDark(lightPalette.press, darkPalette.press),
-	accent:    style.LightDark(lightPalette.accent, darkPalette.accent),
-	onAccent:  style.Hex("#ffffff"),
+	text:      style.Palette.Text,
+	muted:     style.Palette.TextMuted,
+	faint:     style.Palette.TextMuted.Alpha(0.58),
+	hairline:  style.Palette.Border.Alpha(0.5),
+	hover:     style.LightDark(style.Palette.Text.Alpha(0.045), style.Palette.Text.Alpha(0.065)),
+	press:     style.LightDark(style.Palette.Text.Alpha(0.09), style.Palette.Text.Alpha(0.11)),
+	accent:    style.Palette.Accent,
+	onAccent:  style.Palette.AccentText,
 	cardShade: style.LightDark(lightPalette.cardShade, darkPalette.cardShade),
-	subtle:    style.LightDark(lightPalette.subtle, darkPalette.subtle),
+	subtle:    style.Palette.Surface,
 }
-
-var (
-	pillAccentHover = style.LightDark(
-		lightPalette.accent.Mix(style.RGB(255, 255, 255), 0.12),
-		darkPalette.accent.Mix(style.RGB(255, 255, 255), 0.12),
-	)
-	pillSubtleHover = style.LightDark(
-		lightPalette.subtle.Mix(style.RGB(255, 255, 255), 0.12),
-		darkPalette.subtle.Mix(style.RGB(255, 255, 255), 0.12),
-	)
-)
 
 // useAccent makes the app's accent the theme's, with its hover and press: left
 // alone, those stay MyGo's blue, which primary buttons turned under the pointer.
@@ -96,16 +85,6 @@ func useAccent(t *ui.Theme, p palette) {
 	if p.dark {
 		t.AccentHover, t.AccentPressed = p.accent.MixOklab(white, 0.15), p.accent.MixOklab(black, 0.15)
 	}
-}
-
-func appThemes() (light, dark *ui.Theme) {
-	light = ui.LightTheme()
-	useAccent(light, lightPalette)
-	light.Selection = lightPalette.accent.Alpha(0.3)
-	dark = ui.DarkTheme()
-	useAccent(dark, darkPalette)
-	dark.Selection = darkPalette.accent.Alpha(0.3)
-	return light, dark
 }
 
 func paletteFor(t *ui.Theme) palette {
@@ -215,9 +194,9 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 func pillHoverColor(bg style.Color) style.Color {
 	switch bg {
 	case appPalette.accent:
-		return pillAccentHover
+		return style.Palette.AccentHover
 	case appPalette.subtle:
-		return pillSubtleHover
+		return style.Palette.SurfaceHover
 	default:
 		return bg.Mix(style.RGB(255, 255, 255), 0.12)
 	}
